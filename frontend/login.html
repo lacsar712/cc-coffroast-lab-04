@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>咖啡烘焙曲线台 · 登录</title>
+  <link rel="stylesheet" href="/static/css/coffroast.css" />
+</head>
+<body class="login-shell">
+  <main class="login-card">
+    <h1>咖啡烘焙曲线台</h1>
+    <p class="muted">生豆入仓 → 烘焙批 → 温升曲线 → 一爆标记 → 出豆冷却 → 色泽杯测 → 含水复测 → 出厂封袋</p>
+    <form id="login-form">
+      <label>账号<input name="username" value="dispatcher" autocomplete="username" required /></label>
+      <label>密码<input name="password" type="password" value="coffroast" autocomplete="current-password" required /></label>
+      <button type="submit">进入台面</button>
+    </form>
+    <p id="login-error" class="flash hidden"></p>
+  </main>
+  <script src="/static/js/common.js"></script>
+  <script>
+    document.getElementById("login-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      try {
+        await CF.api("POST", "/api/login", { username: fd.get("username"), password: fd.get("password") });
+        location.href = "/beans.html";
+      } catch (ex) {
+        const err = document.getElementById("login-error");
+        err.textContent = String(ex.message || ex);
+        err.classList.remove("hidden");
+      }
+    });
+  </script>
+</body>
+</html>

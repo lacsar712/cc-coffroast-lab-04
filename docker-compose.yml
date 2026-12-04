@@ -1,0 +1,22 @@
+name: cc-coffroast-lab-coffroast-04
+services:
+  coffroast:
+    build: ./backend
+    container_name: cc-coffroast-lab-coffroast-04
+    ports: ["13903:13900"]
+    volumes:
+      - coffroast_sqlite:/data
+      - ./frontend:/app/frontend:ro
+    environment:
+      COFFROAST_DATA: /data
+      COFFROAST_PORT: "13900"
+      PYTHONPATH: /app/backend
+      LAB_FRONTEND: /app/frontend
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:13900/login', timeout=5)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 25s
+volumes:
+  coffroast_sqlite:
