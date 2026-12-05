@@ -6,11 +6,56 @@ from typing import Any
 
 from db import audit, connect, now_iso
 
+# 一爆正式记次态：只有正式档进入已记集合。
+FORMAL_STATUSES = ("正式",)
+
+
+def formally_markable(batch_no: str) -> bool:
+    """记爆灯：仅当批号温升曲线已闭才可记（curves_svc 为唯一闭环来源）。"""
+    from services.curves_svc import closed_batch_nos
+    return batch_no in closed_batch_nos()
+
+
+def _gate_reason(batch_no: str) -> str:
+    from services.curves_svc import readiness_for_batch
+    return readiness_for_batch(batch_no)["detail"]
+
 
 def list_items(limit: int = 200) -> list[dict[str, Any]]:
     with connect() as conn:
         rows = conn.execute("SELECT * FROM first_crack ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
     return [dict(r) for r in rows]
+
+
+def formal_items(limit: int = 500) -> list[dict[str, Any]]:
+    """已记爆正式轨（新轨）：只收曲线已闭批号的正式记次，未闭影子一律剔出。"""
+    from services.curves_svc import closed_batch_nos
+    closed = closed_batch_nos()
+    ph = ", ".join("?" for _ in FORMAL_STATUSES)
+    with connect() as conn:
+        rows = conn.execute(
+            "SELECT * FROM first_crack WHERE status IN (" + ph + ") ORDER BY id DESC LIMIT ?",
+            (*FORMAL_STATUSES, limit),
+        ).fetchall()
+    return [dict(r) for r in rows if r["batch_no"] in closed]
+
+
+def blocked_items(limit: int = 500) -> list[dict[str, Any]]:
+    """旁路账册（旁轨）：未闭批号的记爆影子沉此，带拒因角标，不进正式轨。"""
+    from services.curves_svc import closed_batch_nos
+    closed = closed_batch_nos()
+    with connect() as conn:
+        rows = conn.execute(
+            "SELECT * FROM first_crack ORDER BY id DESC LIMIT ?", (limit,)
+        ).fetchall()
+    out: list[dict[str, Any]] = []
+    for r in rows:
+        item = dict(r)
+        if item["batch_no"] in closed:
+            continue
+        item["gate_reason"] = _gate_reason(item["batch_no"])
+        out.append(item)
+    return out
 
 
 def get_item(item_id: int) -> dict[str, Any] | None:
@@ -36,16 +81,37 @@ def create_item(payload: dict[str, Any], actor: str) -> dict[str, Any]:
     data["created_at"] = now_iso()
     data["updated_at"] = now_iso()
     data["actor"] = actor or data.get("actor") or "system"
+
+    from services.curves_svc import readiness_for_batch_conn
     cols = ['crack_no', 'batch_no', 'crack_c', 'status', 'note', 'actor', 'created_at', 'updated_at']
     values = [data.get(c) for c in cols]
     ph = ", ".join("?" for _ in cols)
-    with connect() as conn:
+
+    # 单连接立即取写锁：曲线门闩与同批防重都在锁内读插，杜绝两端同刻双成。
+    conn = connect()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        gate = readiness_for_batch_conn(conn, data["batch_no"])
+        if not gate["ok"]:
+            conn.rollback()
+            raise ValueError(gate["detail"])
+        if data["status"] in FORMAL_STATUSES:
+            dup = conn.execute(
+                "SELECT id FROM first_crack WHERE batch_no=? AND status IN ("
+                + ", ".join("?" for _ in FORMAL_STATUSES) + ") LIMIT 1",
+                (data["batch_no"], *FORMAL_STATUSES),
+            ).fetchone()
+            if dup:
+                conn.rollback()
+                raise ValueError(f"批号 {data['batch_no']} 已记一爆，禁止重复登记")
         cur = conn.execute(
             "INSERT INTO first_crack (" + ", ".join(cols) + ") VALUES (" + ph + ")",
             values,
         )
         conn.commit()
         item_id = int(cur.lastrowid)
+    finally:
+        conn.close()
     audit("first_crack", item_id, "create", "一爆标记写入", actor)
     item = get_item(item_id)
     if not item:
@@ -61,6 +127,15 @@ def update_status(item_id: int, status: str, actor: str) -> dict[str, Any]:
     old = get_item(item_id)
     if not old:
         raise ValueError("记录不存在")
+    # 转正式记次同样受曲线门闩与同批防重约束，禁止从旁路把未闭影子扶正。
+    if status in FORMAL_STATUSES:
+        from services.curves_svc import readiness_for_batch
+        gate = readiness_for_batch(str(old.get("batch_no")))
+        if not gate["ok"]:
+            raise ValueError(gate["detail"])
+        for r in formal_items():
+            if r.get("batch_no") == old.get("batch_no") and r.get("id") != item_id:
+                raise ValueError(f"批号 {old.get('batch_no')} 已记一爆，禁止重复登记")
     with connect() as conn:
         conn.execute(
             "UPDATE first_crack SET status=?, updated_at=? WHERE id=?",

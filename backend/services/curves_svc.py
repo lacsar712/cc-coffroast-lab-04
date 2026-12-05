@@ -6,6 +6,71 @@ from typing import Any
 
 from db import audit, connect, now_iso
 
+# 温升曲线闭环态：只有闭环（已完成）的曲线才允许下游记一爆。
+CLOSED_STATUSES = ("已完成",)
+
+
+def closed_batch_nos() -> set[str]:
+    """已闭曲线批号集合（记爆写口的唯一准入来源）。"""
+    ph = ", ".join("?" for _ in CLOSED_STATUSES)
+    with connect() as conn:
+        rows = conn.execute(
+            "SELECT DISTINCT batch_no FROM roast_curve WHERE status IN (" + ph + ")",
+            CLOSED_STATUSES,
+        ).fetchall()
+    return {r["batch_no"] for r in rows}
+
+
+def open_batches() -> list[dict[str, Any]]:
+    """未闭曲线巡检行：每批号取最新一条，剔出已闭者。"""
+    with connect() as conn:
+        rows = conn.execute(
+            "SELECT batch_no, status FROM roast_curve GROUP BY batch_no "
+            "HAVING id = MAX(id) ORDER BY batch_no"
+        ).fetchall()
+    return [dict(r) for r in rows if r["status"] not in CLOSED_STATUSES]
+
+
+def batch_curve_state(batch_no: str) -> dict[str, Any]:
+    """单批号曲线闭环态（巡检灯数据源），不存在亦显形为未闭。"""
+    with connect() as conn:
+        return batch_curve_state_conn(conn, batch_no)
+
+
+def batch_curve_state_conn(conn, batch_no: str) -> dict[str, Any]:
+    """同连接版：在已持写锁的事务内判定闭环态，避免跨连接锁等待。"""
+    rows = conn.execute(
+        "SELECT * FROM roast_curve WHERE batch_no=? ORDER BY id DESC",
+        (batch_no,),
+    ).fetchall()
+    curves = [dict(r) for r in rows]
+    if not curves:
+        return {"batch_no": batch_no, "exists": False, "closed": False, "status": None, "curves": []}
+    latest = curves[0]
+    return {
+        "batch_no": batch_no,
+        "exists": True,
+        "closed": latest["status"] in CLOSED_STATUSES,
+        "status": latest["status"],
+        "curves": curves,
+    }
+
+
+def readiness_for_batch(batch_no: str) -> dict[str, Any]:
+    """曲线巡检灯：未闭/缺册一律红灯，绝不给未闭批次涂绿。"""
+    with connect() as conn:
+        return readiness_for_batch_conn(conn, batch_no)
+
+
+def readiness_for_batch_conn(conn, batch_no: str) -> dict[str, Any]:
+    """同连接版门闩判定，供记爆写口在写锁内联读。"""
+    state = batch_curve_state_conn(conn, batch_no)
+    if not state["exists"]:
+        return {"ok": False, "detail": f"温升曲线缺失（批号 {batch_no}），禁止记一爆"}
+    if not state["closed"]:
+        return {"ok": False, "detail": f"温升曲线未闭（当前态 {state['status']}），禁止记一爆"}
+    return {"ok": True, "detail": f"温升曲线已闭（{state['status']}），可记一爆"}
+
 
 def list_items(limit: int = 200) -> list[dict[str, Any]]:
     with connect() as conn:

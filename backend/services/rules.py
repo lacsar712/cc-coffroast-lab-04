@@ -18,7 +18,7 @@ def rule_beans_entry(row: dict[str, Any] | None = None) -> dict[str, Any]:
         "table": 'green_bean',
         "status": status,
         "default_status": '草稿',
-        "hint": f"{title}当前态={{status}}；主链={{CHAIN}}",
+        "hint": f"{CHAIN}；当前态={status}",
     }
 
 def rule_beans_blockers(row: dict[str, Any] | None = None) -> list[str]:
@@ -42,7 +42,7 @@ def rule_batches_entry(row: dict[str, Any] | None = None) -> dict[str, Any]:
         "table": 'roast_batch',
         "status": status,
         "default_status": '试焙',
-        "hint": f"{title}当前态={{status}}；主链={{CHAIN}}",
+        "hint": f"{CHAIN}；当前态={status}",
     }
 
 def rule_batches_blockers(row: dict[str, Any] | None = None) -> list[str]:
@@ -66,7 +66,7 @@ def rule_curves_entry(row: dict[str, Any] | None = None) -> dict[str, Any]:
         "table": 'roast_curve',
         "status": status,
         "default_status": '待开',
-        "hint": f"{title}当前态={{status}}；主链={{CHAIN}}",
+        "hint": f"{CHAIN}；当前态={status}",
     }
 
 def rule_curves_blockers(row: dict[str, Any] | None = None) -> list[str]:
@@ -90,7 +90,7 @@ def rule_cracks_entry(row: dict[str, Any] | None = None) -> dict[str, Any]:
         "table": 'first_crack',
         "status": status,
         "default_status": '未记',
-        "hint": f"{title}当前态={{status}}；主链={{CHAIN}}",
+        "hint": f"{CHAIN}；当前态={status}",
     }
 
 def rule_cracks_blockers(row: dict[str, Any] | None = None) -> list[str]:
@@ -114,7 +114,7 @@ def rule_cools_entry(row: dict[str, Any] | None = None) -> dict[str, Any]:
         "table": 'bean_cool',
         "status": status,
         "default_status": '降温中',
-        "hint": f"{title}当前态={{status}}；主链={{CHAIN}}",
+        "hint": f"{CHAIN}；当前态={status}",
     }
 
 def rule_cools_blockers(row: dict[str, Any] | None = None) -> list[str]:
@@ -138,7 +138,7 @@ def rule_cups_entry(row: dict[str, Any] | None = None) -> dict[str, Any]:
         "table": 'cup_color',
         "status": status,
         "default_status": '待测',
-        "hint": f"{title}当前态={{status}}；主链={{CHAIN}}",
+        "hint": f"{CHAIN}；当前态={status}",
     }
 
 def rule_cups_blockers(row: dict[str, Any] | None = None) -> list[str]:
@@ -162,7 +162,7 @@ def rule_moistures_entry(row: dict[str, Any] | None = None) -> dict[str, Any]:
         "table": 'moisture_recheck',
         "status": status,
         "default_status": '未测',
-        "hint": f"{title}当前态={{status}}；主链={{CHAIN}}",
+        "hint": f"{CHAIN}；当前态={status}",
     }
 
 def rule_moistures_blockers(row: dict[str, Any] | None = None) -> list[str]:
@@ -186,7 +186,7 @@ def rule_packs_entry(row: dict[str, Any] | None = None) -> dict[str, Any]:
         "table": 'pack_seal',
         "status": status,
         "default_status": '草稿',
-        "hint": f"{title}当前态={{status}}；主链={{CHAIN}}",
+        "hint": f"{CHAIN}；当前态={status}",
     }
 
 def rule_packs_blockers(row: dict[str, Any] | None = None) -> list[str]:

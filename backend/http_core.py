@@ -146,6 +146,22 @@ def handle(method: str, path: str, body: dict | None, cookies: dict, headers: di
                 return json_bytes({"error": "未登录"}, 401) + (None, None, None)
             svc = import_module(f"services.{modname}")
             return json_bytes(svc.summarize()) + (None, None, None)
+        if path == base + "/formal" and method == "GET":
+            try:
+                require_login(req)
+            except PermissionError:
+                return json_bytes({"error": "未登录"}, 401) + (None, None, None)
+            svc = import_module(f"services.{modname}")
+            items = svc.formal_items() if hasattr(svc, "formal_items") else svc.list_items()
+            return json_bytes({"items": items}) + (None, None, None)
+        if path == base + "/blocked" and method == "GET":
+            try:
+                require_login(req)
+            except PermissionError:
+                return json_bytes({"error": "未登录"}, 401) + (None, None, None)
+            svc = import_module(f"services.{modname}")
+            items = svc.blocked_items() if hasattr(svc, "blocked_items") else []
+            return json_bytes({"items": items}) + (None, None, None)
         if path == base and method == "POST":
             try:
                 u = require_write(req)

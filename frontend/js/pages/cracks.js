@@ -3,8 +3,19 @@
   const api = "/api/cracks";
   const title = "一爆标记";
   async function refresh() {
-    const rows = await CF.get(api);
-    CF.renderTable(document.getElementById("data-table"), rows.items || [], ["id", "status", "note"]);
+    const formal = await CF.get(api + "/formal");
+    CF.renderTable(document.getElementById("data-table"), formal.items || [], ["id", "batch_no", "crack_no", "status", "note"]);
+    const blocked = await CF.get(api + "/blocked");
+    const blockedRows = blocked.items || [];
+    const blockedEl = document.getElementById("blocked-table");
+    if (!blockedRows.length) {
+      blockedEl.innerHTML = '<p class="muted">无未闭旁路记录</p>';
+    } else {
+      blockedEl.innerHTML = "<table><thead><tr><th>id</th><th>batch_no</th><th>crack_no</th><th>status</th><th>gate_reason（拒因）</th></tr></thead><tbody>" +
+        blockedRows.map(r => "<tr><td>" + (r.id ?? "") + "</td><td>" + (r.batch_no ?? "") + "</td><td>" +
+          (r.crack_no ?? "") + "</td><td>" + (r.status ?? "") + "</td><td>" + (r.gate_reason ?? "") + "</td></tr>").join("") +
+        "</tbody></table>";
+    }
     const sum = await CF.get(api + "/summary");
     document.getElementById("summary-box").textContent = JSON.stringify(sum, null, 2);
   }
